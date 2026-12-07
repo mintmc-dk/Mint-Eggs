@@ -1,0 +1,72 @@
+{
+    "_comment": "Fast Pumpkin egg - prebuilt binary download only.",
+    "meta": {
+        "version": "PTDL_v2",
+        "update_url": null
+    },
+    "exported_at": "2026-12-07T00:00:00+00:00",
+    "name": "Pumpkin (fast)",
+    "author": "custom",
+    "description": "Pumpkin is a Minecraft server built entirely in Rust. This egg only downloads the prebuilt binary, so installation takes seconds.",
+    "features": null,
+    "docker_images": {
+        "Debian": "ghcr.io/pelican-eggs/yolks:debian"
+    },
+    "file_denylist": [],
+    "startup": "./pumpkin",
+    "config": {
+        "files": "{\n    \"pumpkin.toml\": {\n        \"parser\": \"file\",\n        \"find\": {\n            \"address = \\\"0.0.0.0:25565\\\"\": \"address = \\\"0.0.0.0:{{server.build.default.port}}\\\"\"\n        }\n    }\n}",
+        "startup": "{\n    \"done\": \"Server is now running.\"\n}",
+        "logs": "{}",
+        "stop": "stop"
+    },
+    "scripts": {
+        "installation": {
+            "script": "#!/bin/bash\nset -eu\n\n# Fast installer: only downloads a prebuilt binary. No apt-get, no compiling, no long-running steps.\nmkdir -p /mnt/server\ncd /mnt/server\n\n# Only install curl if the installer image happens to lack it\nif ! command -v curl >/dev/null 2>&1; then\n    apt-get update -qq\n    apt-get install -y -qq --no-install-recommends curl ca-certificates\nfi\n\nARCH=$(uname -m)\ncase \"$ARCH\" in\n    x86_64|amd64)\n        if grep -q avx2 /proc/cpuinfo 2>/dev/null && grep -q bmi2 /proc/cpuinfo 2>/dev/null; then\n            PUMPKIN_ARCH=\"X64-v3\"\n        else\n            PUMPKIN_ARCH=\"X64\"\n        fi\n        ;;\n    aarch64|arm64)\n        PUMPKIN_ARCH=\"ARM64\"\n        ;;\n    *)\n        echo \"Unsupported architecture: $ARCH\"\n        exit 1\n        ;;\nesac\n\nBINARY_NAME=\"pumpkin-${PUMPKIN_ARCH}-Linux\"\nREPO=\"${GITHUB_PACKAGE:-Pumpkin-MC/Pumpkin}\"\nVER=\"${VERSION:-nightly}\"\n\nif [ -n \"${DOWNLOAD_URL:-}\" ]; then\n    URL=\"$DOWNLOAD_URL\"\nelif [ \"$VER\" = \"latest\" ]; then\n    URL=\"https://github.com/${REPO}/releases/latest/download/${BINARY_NAME}\"\nelse\n    URL=\"https://github.com/${REPO}/releases/download/${VER}/${BINARY_NAME}\"\nfi\n\necho \"Downloading Pumpkin from: $URL\"\ncurl -fSL --retry 3 --connect-timeout 15 --max-time 300 \"$URL\" -o /mnt/server/pumpkin\nchmod +x /mnt/server/pumpkin\n\n# Generate the default config by starting the server briefly (hard time limit, never blocks the install).\n# NOTE: do NOT run the binary without a timeout - it is a server and never exits on its own.\nif [ ! -f /mnt/server/pumpkin.toml ]; then\n    timeout -s KILL 5 ./pumpkin >/dev/null 2>&1 || true\nfi\n\necho \"Install complete.\"\n",
+            "container": "ghcr.io/pelican-eggs/installers:debian",
+            "entrypoint": "bash"
+        }
+    },
+    "variables": [
+        {
+            "name": "Rust backtrace",
+            "description": "0 = none, 1 = minimal, full = detailed backtrace on panic.",
+            "env_variable": "RUST_BACKTRACE",
+            "default_value": "1",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|in:1,0,full",
+            "field_type": "text"
+        },
+        {
+            "name": "Pumpkin Version",
+            "description": "'nightly', 'latest', or a release tag (e.g. v0.1.0).\nScope: installation",
+            "env_variable": "VERSION",
+            "default_value": "nightly",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:64",
+            "field_type": "text"
+        },
+        {
+            "name": "GitHub Repository",
+            "description": "owner/repo to download releases from (useful for forks).\nScope: installation",
+            "env_variable": "GITHUB_PACKAGE",
+            "default_value": "Pumpkin-MC/Pumpkin",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "required|string|max:128",
+            "field_type": "text"
+        },
+        {
+            "name": "Direct Download URL",
+            "description": "Direct URL to the binary. Overrides VERSION and GITHUB_PACKAGE.\nScope: installation",
+            "env_variable": "DOWNLOAD_URL",
+            "default_value": "",
+            "user_viewable": true,
+            "user_editable": true,
+            "rules": "nullable|string",
+            "field_type": "text"
+        }
+    ]
+}
